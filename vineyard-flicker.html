@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Vineyard Rows</title>
+<title>Crop rows simulator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -56,7 +56,7 @@
 
   .controls{margin:16px auto 0;border:1px solid var(--line);border-radius:12px;background:var(--ink-2);
     padding:18px 18px 20px;max-width:720px;}
-  .ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:18px 26px;}
+  .ctrls{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 26px;}
   .ctrl label{display:flex;justify-content:space-between;align-items:baseline;
     font-size:13.5px;margin-bottom:8px;}
   .ctrl label .val{color:var(--brass);}
@@ -75,58 +75,48 @@
 
   @media (max-width:820px){
     body{padding:15px;}
-    .grid{grid-template-columns:1fr;}
+    .ctrls{grid-template-columns:repeat(2,1fr);}
+  }
+  @media (max-width:520px){
+    .ctrls{grid-template-columns:1fr;}
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>Vineyard <em>rows</em></h1>
+  <h1>Crop rows <em>simulator</em></h1>
 </header>
 
 <div class="stage">
   <canvas id="win" width="880" height="360"></canvas>
-  <span class="tag mono">side window &mdash; looking across the field</span>
+  <span class="tag mono">side view</span>
   <div class="transport">
     <button id="play">Pause</button>
     <button id="reset">Reset</button>
   </div>
 </div>
 
-<div class="grid">
-  <div class="panel">
-    <h2>From above &mdash; the same instant</h2>
-    <canvas id="map" width="520" height="240"></canvas>
-    <p class="maphint">Your car sits at the bottom, driving to the right. Each dot is a vine. The <b>gold fans</b> are the sightlines that currently thread cleanly between every plant &mdash; the open alleys.</p>
-  </div>
-</div>
-
 <div class="controls">
   <div class="ctrls">
     <div class="ctrl">
-      <label>Speed <span class="val"><span id="vv">50</span><span class="u">km/h</span></span></label>
-      <input id="v" type="range" min="5" max="60" step="1" value="14">
+      <label>Spacing along row <span class="val"><span id="av">3.5</span><span class="u">m</span></span></label>
+      <input id="a" type="range" min="1.0" max="4.0" step="0.01" value="3.0">
     </div>
     <div class="ctrl">
-      <label>Vine spacing along the row <span class="val"><span id="av">2.0</span><span class="u">m</span></span></label>
-      <input id="a" type="range" min="1.0" max="4.0" step="0.1" value="2.0">
+      <label>Spacing between rows<span class="val"><span id="bv">4.0</span><span class="u">m</span></span></label>
+      <input id="b" type="range" min="1.5" max="5.0" step="0.01" value="4.0">
     </div>
     <div class="ctrl">
-      <label>Row-to-row spacing <span class="val"><span id="bv">3.0</span><span class="u">m</span></span></label>
-      <input id="b" type="range" min="1.5" max="5.0" step="0.1" value="3.0">
-    </div>
-    <div class="ctrl">
-      <label>Vine width <span class="val"><span id="rv">24</span><span class="u">cm</span></span></label>
+      <label>Crop width <span class="val"><span id="rv">24</span><span class="u">cm</span></span></label>
       <input id="r" type="range" min="4" max="80" step="1" value="24">
     </div>
-    <div class="ctrl">
-      <label>Rows deep <span class="val"><span id="nv">26</span></span></label>
-      <input id="n" type="range" min="6" max="60" step="1" value="26">
-    </div>
-    <div class="ctrl">
-      <label>View width <span class="val"><span id="fv">88</span><span class="u">&deg;</span></span></label>
-      <input id="f" type="range" min="30" max="140" step="1" value="88">
-    </div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>above view</h2>
+    <canvas id="map" width="520" height="240"></canvas>
   </div>
 </div>
 
@@ -137,7 +127,8 @@
   const buf=document.createElement('canvas'); const bctx=buf.getContext('2d');
   const map=document.getElementById('map'), mctx=map.getContext('2d');
 
-  const P={v:14,a:2.0,b:3.0,rho:0.12,N:26,fov:88*Math.PI/180,
+  const CRUISE=50/3.6, CRAWL=10/3.6;      // m/s: fixed touring speed / slider-drag speed
+  const P={v:CRUISE,a:2.0,b:3.0,rho:0.12,N:40,fov:100*Math.PI/180,
            camH:1.3,vineH:2.2,haze:42,playing:true};
   let X=0;
 
@@ -205,8 +196,11 @@
   function renderMap(){
     const w=map.width,h=map.height;
     mctx.clearRect(0,0,w,h);
-    const showRows=Math.min(P.N,18), depth=showRows*P.b;
-    const s=(h-14)/depth;                 // px per metre
+    const viewDepth=50;                   // metres of field shown ahead (fixed)
+    const s=(h-14)/viewDepth;             // px per metre -- constant, so a and b
+                                          // each read the way you'd expect
+    const depth=Math.min(viewDepth,P.N*P.b);
+    const showRows=Math.min(P.N,Math.ceil(viewDepth/P.b));
     const cx=w/2, roadY=h-8;
     const project=(x,y)=>[cx+(x-X)*s, roadY-y*s];
 
@@ -230,7 +224,7 @@
     for(let j=1;j<=showRows;j++){
       const y=j*P.b;
       const iMin=Math.floor((X-halfX)/P.a), iMax=Math.ceil((X+halfX)/P.a);
-      const fade=0.85-0.5*(j/showRows);
+      const fade=0.85-0.5*Math.min(1,y/viewDepth);
       mctx.fillStyle=`rgba(190,200,170,${fade.toFixed(3)})`;
       for(let i=iMin;i<=iMax;i++){
         const [px,py]=project(i*P.a,y);
@@ -240,9 +234,29 @@
     // road + car
     mctx.strokeStyle='rgba(90,80,70,.7)'; mctx.lineWidth=1;
     mctx.beginPath(); mctx.moveTo(0,roadY); mctx.lineTo(w,roadY); mctx.stroke();
-    mctx.fillStyle=P.playing?'#e6b862':'#8a723e';
-    mctx.beginPath(); mctx.moveTo(cx,roadY-9); mctx.lineTo(cx-6,roadY+4);
-    mctx.lineTo(cx+6,roadY+4); mctx.closePath(); mctx.fill();
+    drawCar(cx,roadY);
+  }
+
+  // little top-down car, nose pointing the way we drive (+x, to the right)
+  function drawCar(x,y){
+    const L=22,Wd=11, body=P.playing?'#e6b862':'#8a723e';
+    mctx.save(); mctx.translate(x,y);
+    // wheels
+    mctx.fillStyle='#17121a';
+    for(const wx of [-L/2+3.5, L/2-6.5]) for(const wy of [-Wd/2-2, Wd/2-2]){
+      mctx.beginPath(); mctx.roundRect(wx,wy,5,4,1.4); mctx.fill();
+    }
+    // body
+    mctx.fillStyle=body;
+    mctx.beginPath(); mctx.roundRect(-L/2,-Wd/2,L,Wd,3.5); mctx.fill();
+    // cabin / windows
+    mctx.fillStyle='rgba(23,18,26,0.55)';
+    mctx.beginPath(); mctx.roundRect(-L/2+4.5,-Wd/2+2,L*0.4,Wd-4,2); mctx.fill();
+    // headlights at the nose
+    mctx.fillStyle='#f4cf8b';
+    mctx.beginPath(); mctx.arc(L/2-1.6,-Wd/2+2.6,1.2,0,7); mctx.fill();
+    mctx.beginPath(); mctx.arc(L/2-1.6, Wd/2-2.6,1.2,0,7); mctx.fill();
+    mctx.restore();
   }
 
   // ---- loop ----
@@ -261,12 +275,21 @@
     const apply=()=>{P[key]=fn(parseFloat(el.value)); if(o)o.textContent=fmt(parseFloat(el.value));};
     el.addEventListener('input',apply); apply();
   }
-  bind('v','v',x=>x,'vv',x=>Math.round(x*3.6));
   bind('a','a',x=>x,'av',x=>x.toFixed(1));
   bind('b','b',x=>x,'bv',x=>x.toFixed(1));
   bind('r','rho',x=>x/200,'rv',x=>x);       // slider = diameter in cm
-  bind('n','N',x=>x|0,'nv',x=>x|0);
-  bind('f','fov',x=>x*Math.PI/180,'fv',x=>x|0);
+
+  // crawl the whole time a slider is held (or being key-nudged), then ease back
+  let cruiseTimer=0, held=false;
+  const toCrawl=()=>{P.v=CRAWL; clearTimeout(cruiseTimer);};
+  const easeBack=()=>{clearTimeout(cruiseTimer); cruiseTimer=setTimeout(()=>{P.v=CRUISE;},300);};
+  document.querySelectorAll('.ctrls input[type=range]').forEach(el=>{
+    el.addEventListener('pointerdown',()=>{held=true; toCrawl();});
+    el.addEventListener('input',()=>{toCrawl(); if(!held) easeBack();});
+  });
+  const release=()=>{if(held){held=false; easeBack();}};
+  window.addEventListener('pointerup',release);
+  window.addEventListener('pointercancel',release);
 
   const playBtn=document.getElementById('play');
   function setPlay(v){P.playing=v; playBtn.textContent=v?'Pause':'Play';}
