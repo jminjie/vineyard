@@ -2,123 +2,30 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Crop rows simulator</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --ink:#17121a;          /* panel base (plum-ink) */
-    --ink-2:#201a25;        /* raised card */
-    --line:#3a2f42;         /* borders */
-    --line-soft:#2a2230;
-    --text:#efe7dd;         /* warm off-white */
-    --muted:#a99db4;        /* dusty mauve */
-    --brass:#e6b862;        /* golden-hour accent */
-    --brass-dim:#8a723e;
-    --glow:#f4cf8b;
-    --sky:#4a5570;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{background:var(--ink);color:var(--text);
-    font-family:'Space Grotesk',system-ui,-apple-system,sans-serif;
-    -webkit-font-smoothing:antialiased;}
-  body{padding:22px;max-width:1120px;margin:0 auto;min-height:100vh;}
-  .mono{font-family:'Space Mono','SFMono-Regular',ui-monospace,monospace;
-    font-variant-numeric:tabular-nums;}
-
-  header{margin-bottom:18px;}
-  h1{font-size:clamp(26px,4.4vw,40px);font-weight:600;letter-spacing:-.02em;line-height:1;}
-  h1 em{font-style:normal;color:var(--brass);}
-  .sub{color:var(--muted);margin-top:9px;max-width:60ch;font-size:15px;line-height:1.5;}
-
-  .stage{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;
-    background:#0f1420;box-shadow:0 18px 40px -24px rgba(0,0,0,.8);}
-  #win{display:block;width:100%;height:auto;}
-  .stage .tag{position:absolute;left:12px;top:11px;font-size:12px;color:rgba(239,231,221,.66);
-    letter-spacing:.02em;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6);}
-  .transport{position:absolute;right:10px;top:9px;display:flex;gap:7px;}
-  .transport button{background:rgba(23,18,26,.7);border:1px solid var(--line);
-    color:var(--text);border-radius:8px;padding:6px 12px;font-family:inherit;font-size:13px;
-    cursor:pointer;backdrop-filter:blur(6px);transition:border-color .15s,background .15s;}
-  .transport button:hover{border-color:var(--brass-dim);}
-  .transport button:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}
-
-  .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;
-    max-width:720px;margin-left:auto;margin-right:auto;}
-  .panel{border:1px solid var(--line);border-radius:12px;background:var(--ink-2);padding:15px 16px;}
-  .panel h2{font-size:12.5px;font-weight:500;color:var(--muted);margin-bottom:12px;
-    letter-spacing:.01em;}
-  #map{display:block;width:100%;height:auto;border-radius:7px;background:#0d1119;}
-  .maphint{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.45;}
-  .maphint b{color:var(--glow);font-weight:400;}
-
-  .controls{margin:16px auto 0;border:1px solid var(--line);border-radius:12px;background:var(--ink-2);
-    padding:18px 18px 20px;max-width:720px;}
-  .ctrls{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 26px;}
-  .ctrl label{display:flex;justify-content:space-between;align-items:baseline;
-    font-size:13.5px;margin-bottom:8px;}
-  .ctrl label .val{color:var(--brass);}
-  .ctrl label .val .u{color:var(--muted);font-size:11.5px;margin-left:3px;}
-  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:3px;
-    background:var(--line);outline:none;cursor:pointer;}
-  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
-    background:var(--brass);border:2px solid var(--ink);box-shadow:0 0 0 1px var(--brass-dim);cursor:pointer;}
-  input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--brass);
-    border:2px solid var(--ink);cursor:pointer;}
-  input[type=range]:focus-visible{box-shadow:0 0 0 2px var(--brass);}
-
-  .foot{margin-top:16px;color:var(--muted);font-size:13px;line-height:1.55;max-width:74ch;}
-  .foot code{font-family:'Space Mono',monospace;color:var(--text);background:var(--line-soft);
-    padding:1px 6px;border-radius:4px;font-size:12.5px;}
-
-  @media (max-width:820px){
-    body{padding:15px;}
-    .ctrls{grid-template-columns:repeat(2,1fr);}
-  }
-  @media (max-width:520px){
-    .ctrls{grid-template-columns:1fr;}
-  }
+  body { margin: 16px; max-width: 860px; }
+  canvas { display: block; border: 1px solid gray; margin: 4px 0 12px; }
+  h2 { margin-top: 24px; }
+  label { line-height: 2; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Crop rows <em>simulator</em></h1>
-</header>
 
-<div class="stage">
-  <canvas id="win" width="880" height="360"></canvas>
-  <span class="tag mono">side view</span>
-  <div class="transport">
-    <button id="play">Pause</button>
-    <button id="reset">Reset</button>
-  </div>
-</div>
+<h1>Crop rows simulator</h1>
+<canvas id="win" width="880" height="360"></canvas>
 
-<div class="controls">
-  <div class="ctrls">
-    <div class="ctrl">
-      <label>Spacing along row <span class="val"><span id="av">3.5</span><span class="u">m</span></span></label>
-      <input id="a" type="range" min="1.0" max="4.0" step="0.01" value="3.0">
-    </div>
-    <div class="ctrl">
-      <label>Spacing between rows<span class="val"><span id="bv">4.0</span><span class="u">m</span></span></label>
-      <input id="b" type="range" min="1.5" max="5.0" step="0.01" value="4.0">
-    </div>
-    <div class="ctrl">
-      <label>Crop width <span class="val"><span id="rv">24</span><span class="u">cm</span></span></label>
-      <input id="r" type="range" min="4" max="80" step="1" value="24">
-    </div>
-  </div>
-</div>
-
-<div class="grid">
-  <div class="panel">
-    <h2>above view</h2>
-    <canvas id="map" width="520" height="240"></canvas>
-  </div>
-</div>
+<p>
+<button id="play">Pause</button>
+<button id="reset">Reset</button>
+&nbsp;(spacebar pauses too)
+</p>
+<p>
+<label>Spacing along row: <input id="a" type="range" min="1.0" max="4.0" step="0.01" value="3.0"> <span id="av">3.0</span> m</label><br>
+<label>Spacing between rows: <input id="b" type="range" min="1.5" max="5.0" step="0.01" value="4.0"> <span id="bv">4.0</span> m</label><br>
+<label>Crop width: <input id="r" type="range" min="4" max="80" step="1" value="24"> <span id="rv">24</span> cm</label>
+</p>
+<canvas id="map" width="520" height="240"></canvas>
 
 <script>
 (function(){
@@ -140,8 +47,7 @@
   // ---- sizing (CSS-pixel backing store) ----
   function fit(cv,ratio){
     const w=Math.round(cv.parentElement.getBoundingClientRect().width);
-    const cw=cv===win?w:(cv.parentElement.clientWidth-32);
-    cv.width=Math.max(200,cw); cv.height=Math.round(cv.width*ratio);
+    cv.width=Math.max(200,w); cv.height=Math.round(cv.width*ratio);
     cv.style.width='100%'; cv.style.height='auto';
   }
   function resize(){
@@ -195,7 +101,7 @@
   // ---- top-down alley map ----
   function renderMap(){
     const w=map.width,h=map.height;
-    mctx.clearRect(0,0,w,h);
+    mctx.fillStyle='#ffffff'; mctx.fillRect(0,0,w,h);   // white backing
     const viewDepth=50;                   // metres of field shown ahead (fixed)
     const s=(h-14)/viewDepth;             // px per metre -- constant, so a and b
                                           // each read the way you'd expect
@@ -215,7 +121,7 @@
       }
       if(!open) continue;
       const [ex,ey]=project(X+depth*tt, depth);
-      mctx.strokeStyle='rgba(244,207,139,0.16)';
+      mctx.strokeStyle='rgba(30,90,220,0.22)';
       mctx.beginPath(); mctx.moveTo(cx,roadY); mctx.lineTo(ex,ey); mctx.stroke();
     }
 
@@ -225,14 +131,14 @@
       const y=j*P.b;
       const iMin=Math.floor((X-halfX)/P.a), iMax=Math.ceil((X+halfX)/P.a);
       const fade=0.85-0.5*Math.min(1,y/viewDepth);
-      mctx.fillStyle=`rgba(190,200,170,${fade.toFixed(3)})`;
+      mctx.fillStyle=`rgba(0,0,0,${fade.toFixed(3)})`;
       for(let i=iMin;i<=iMax;i++){
         const [px,py]=project(i*P.a,y);
         mctx.beginPath(); mctx.arc(px,py,1.7,0,7); mctx.fill();
       }
     }
     // road + car
-    mctx.strokeStyle='rgba(90,80,70,.7)'; mctx.lineWidth=1;
+    mctx.strokeStyle='rgba(0,0,0,0.3)'; mctx.lineWidth=1;
     mctx.beginPath(); mctx.moveTo(0,roadY); mctx.lineTo(w,roadY); mctx.stroke();
     drawCar(cx,roadY);
   }
@@ -283,7 +189,7 @@
   let cruiseTimer=0, held=false;
   const toCrawl=()=>{P.v=CRAWL; clearTimeout(cruiseTimer);};
   const easeBack=()=>{clearTimeout(cruiseTimer); cruiseTimer=setTimeout(()=>{P.v=CRUISE;},300);};
-  document.querySelectorAll('.ctrls input[type=range]').forEach(el=>{
+  document.querySelectorAll('input[type=range]').forEach(el=>{
     el.addEventListener('pointerdown',()=>{held=true; toCrawl();});
     el.addEventListener('input',()=>{toCrawl(); if(!held) easeBack();});
   });
