@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vineyard Rows</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#17121a;          /* panel base (plum-ink) */
+    --ink-2:#201a25;        /* raised card */
+    --line:#3a2f42;         /* borders */
+    --line-soft:#2a2230;
+    --text:#efe7dd;         /* warm off-white */
+    --muted:#a99db4;        /* dusty mauve */
+    --brass:#e6b862;        /* golden-hour accent */
+    --brass-dim:#8a723e;
+    --glow:#f4cf8b;
+    --sky:#4a5570;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--ink);color:var(--text);
+    font-family:'Space Grotesk',system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  body{padding:22px;max-width:1120px;margin:0 auto;min-height:100vh;}
+  .mono{font-family:'Space Mono','SFMono-Regular',ui-monospace,monospace;
+    font-variant-numeric:tabular-nums;}
+
+  header{margin-bottom:18px;}
+  h1{font-size:clamp(26px,4.4vw,40px);font-weight:600;letter-spacing:-.02em;line-height:1;}
+  h1 em{font-style:normal;color:var(--brass);}
+  .sub{color:var(--muted);margin-top:9px;max-width:60ch;font-size:15px;line-height:1.5;}
+
+  .stage{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+    background:#0f1420;box-shadow:0 18px 40px -24px rgba(0,0,0,.8);}
+  #win{display:block;width:100%;height:auto;}
+  .stage .tag{position:absolute;left:12px;top:11px;font-size:12px;color:rgba(239,231,221,.66);
+    letter-spacing:.02em;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.6);}
+  .transport{position:absolute;right:10px;top:9px;display:flex;gap:7px;}
+  .transport button{background:rgba(23,18,26,.7);border:1px solid var(--line);
+    color:var(--text);border-radius:8px;padding:6px 12px;font-family:inherit;font-size:13px;
+    cursor:pointer;backdrop-filter:blur(6px);transition:border-color .15s,background .15s;}
+  .transport button:hover{border-color:var(--brass-dim);}
+  .transport button:focus-visible{outline:2px solid var(--brass);outline-offset:2px;}
+
+  .grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;
+    max-width:720px;margin-left:auto;margin-right:auto;}
+  .panel{border:1px solid var(--line);border-radius:12px;background:var(--ink-2);padding:15px 16px;}
+  .panel h2{font-size:12.5px;font-weight:500;color:var(--muted);margin-bottom:12px;
+    letter-spacing:.01em;}
+  #map{display:block;width:100%;height:auto;border-radius:7px;background:#0d1119;}
+  .maphint{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.45;}
+  .maphint b{color:var(--glow);font-weight:400;}
+
+  .controls{margin:16px auto 0;border:1px solid var(--line);border-radius:12px;background:var(--ink-2);
+    padding:18px 18px 20px;max-width:720px;}
+  .ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:18px 26px;}
+  .ctrl label{display:flex;justify-content:space-between;align-items:baseline;
+    font-size:13.5px;margin-bottom:8px;}
+  .ctrl label .val{color:var(--brass);}
+  .ctrl label .val .u{color:var(--muted);font-size:11.5px;margin-left:3px;}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:3px;
+    background:var(--line);outline:none;cursor:pointer;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--brass);border:2px solid var(--ink);box-shadow:0 0 0 1px var(--brass-dim);cursor:pointer;}
+  input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--brass);
+    border:2px solid var(--ink);cursor:pointer;}
+  input[type=range]:focus-visible{box-shadow:0 0 0 2px var(--brass);}
+
+  .foot{margin-top:16px;color:var(--muted);font-size:13px;line-height:1.55;max-width:74ch;}
+  .foot code{font-family:'Space Mono',monospace;color:var(--text);background:var(--line-soft);
+    padding:1px 6px;border-radius:4px;font-size:12.5px;}
+
+  @media (max-width:820px){
+    body{padding:15px;}
+    .grid{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vineyard <em>rows</em></h1>
+</header>
+
+<div class="stage">
+  <canvas id="win" width="880" height="360"></canvas>
+  <span class="tag mono">side window &mdash; looking across the field</span>
+  <div class="transport">
+    <button id="play">Pause</button>
+    <button id="reset">Reset</button>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>From above &mdash; the same instant</h2>
+    <canvas id="map" width="520" height="240"></canvas>
+    <p class="maphint">Your car sits at the bottom, driving to the right. Each dot is a vine. The <b>gold fans</b> are the sightlines that currently thread cleanly between every plant &mdash; the open alleys.</p>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="ctrls">
+    <div class="ctrl">
+      <label>Speed <span class="val"><span id="vv">50</span><span class="u">km/h</span></span></label>
+      <input id="v" type="range" min="5" max="60" step="1" value="14">
+    </div>
+    <div class="ctrl">
+      <label>Vine spacing along the row <span class="val"><span id="av">2.0</span><span class="u">m</span></span></label>
+      <input id="a" type="range" min="1.0" max="4.0" step="0.1" value="2.0">
+    </div>
+    <div class="ctrl">
+      <label>Row-to-row spacing <span class="val"><span id="bv">3.0</span><span class="u">m</span></span></label>
+      <input id="b" type="range" min="1.5" max="5.0" step="0.1" value="3.0">
+    </div>
+    <div class="ctrl">
+      <label>Vine width <span class="val"><span id="rv">24</span><span class="u">cm</span></span></label>
+      <input id="r" type="range" min="4" max="80" step="1" value="24">
+    </div>
+    <div class="ctrl">
+      <label>Rows deep <span class="val"><span id="nv">26</span></span></label>
+      <input id="n" type="range" min="6" max="60" step="1" value="26">
+    </div>
+    <div class="ctrl">
+      <label>View width <span class="val"><span id="fv">88</span><span class="u">&deg;</span></span></label>
+      <input id="f" type="range" min="30" max="140" step="1" value="88">
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const win=document.getElementById('win'), wctx=win.getContext('2d');
+  const buf=document.createElement('canvas'); const bctx=buf.getContext('2d');
+  const map=document.getElementById('map'), mctx=map.getContext('2d');
+
+  const P={v:14,a:2.0,b:3.0,rho:0.12,N:26,fov:88*Math.PI/180,
+           camH:1.3,vineH:2.2,haze:42,playing:true};
+  let X=0;
+
+  // ---- colour helpers ----
+  const VINE=[35,42,28], HAZE=[244,207,139];
+  const mix=(c1,c2,t)=>[c1[0]+(c2[0]-c1[0])*t,c1[1]+(c2[1]-c1[1])*t,c1[2]+(c2[2]-c1[2])*t];
+  const rgb=c=>`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+
+  // ---- sizing (CSS-pixel backing store) ----
+  function fit(cv,ratio){
+    const w=Math.round(cv.parentElement.getBoundingClientRect().width);
+    const cw=cv===win?w:(cv.parentElement.clientWidth-32);
+    cv.width=Math.max(200,cw); cv.height=Math.round(cv.width*ratio);
+    cv.style.width='100%'; cv.style.height='auto';
+  }
+  function resize(){
+    fit(win,360/880); buf.width=win.width; buf.height=win.height;
+    fit(map,240/520);
+  }
+
+  // ---- first-person window (the hero) ----
+  function drawHills(w,h,hz){
+    bctx.fillStyle='rgba(30,52,58,0.9)';
+    bctx.beginPath(); bctx.moveTo(0,hz);
+    for(let x=0;x<=w;x+=6){
+      const y=hz-(9+7*Math.sin(x*0.008)+4*Math.sin(x*0.021+1.3));
+      bctx.lineTo(x,y);
+    }
+    bctx.lineTo(w,hz); bctx.closePath(); bctx.fill();
+  }
+  function renderWindow(){
+    const w=buf.width,h=buf.height, hz=h*0.5;
+    const foc=(w/2)/Math.tan(P.fov/2);
+    const g=bctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,'#1b2740'); g.addColorStop(0.40,'#4c5772');
+    g.addColorStop(0.5,'#f4cf8b'); g.addColorStop(0.5001,'#8f7448');
+    g.addColorStop(1,'#241a10');
+    bctx.fillStyle=g; bctx.fillRect(0,0,w,h);
+    drawHills(w,h,hz);
+
+    const c0=Math.floor(w*0.45), c1=Math.ceil(w*0.55);
+    let cTot=0,cOpen=0;
+
+    for(let c=0;c<w;c++){
+      const frac=c/(w-1), th=(frac-0.5)*P.fov, ct=Math.cos(th), tt=Math.tan(th);
+      let hit=-1;
+      for(let j=1;j<=P.N;j++){
+        const y=j*P.b, xr=X+y*tt, i=Math.round(xr/P.a);
+        if(Math.abs((xr-i*P.a)*ct)<P.rho){hit=j;break;}
+      }
+      const central=(c>=c0&&c<=c1); if(central){cTot++; if(hit<0)cOpen++;}
+      if(hit<0) continue; // open corridor -> sky shows through
+      const d=hit*P.b/ct;
+      const top=hz-foc*(P.vineH-P.camH)/d;
+      const base=hz+foc*P.camH/d;
+      const hazeAmt=1-Math.exp(-d/P.haze);
+      bctx.fillStyle=rgb(mix(VINE,HAZE,hazeAmt));
+      bctx.fillRect(c,top,1,base-top);
+    }
+    wctx.drawImage(buf,0,0);
+    return cTot?cOpen/cTot:0;
+  }
+
+  // ---- top-down alley map ----
+  function renderMap(){
+    const w=map.width,h=map.height;
+    mctx.clearRect(0,0,w,h);
+    const showRows=Math.min(P.N,18), depth=showRows*P.b;
+    const s=(h-14)/depth;                 // px per metre
+    const cx=w/2, roadY=h-8;
+    const project=(x,y)=>[cx+(x-X)*s, roadY-y*s];
+
+    // open sightlines (sample the field of view)
+    mctx.lineWidth=1;
+    for(let k=0;k<=160;k++){
+      const th=(k/160-0.5)*P.fov, ct=Math.cos(th), tt=Math.tan(th);
+      let open=true;
+      for(let j=1;j<=P.N;j++){
+        const y=j*P.b, xr=X+y*tt, i=Math.round(xr/P.a);
+        if(Math.abs((xr-i*P.a)*ct)<P.rho){open=false;break;}
+      }
+      if(!open) continue;
+      const [ex,ey]=project(X+depth*tt, depth);
+      mctx.strokeStyle='rgba(244,207,139,0.16)';
+      mctx.beginPath(); mctx.moveTo(cx,roadY); mctx.lineTo(ex,ey); mctx.stroke();
+    }
+
+    // vines
+    const halfX=(w/2)/s;
+    for(let j=1;j<=showRows;j++){
+      const y=j*P.b;
+      const iMin=Math.floor((X-halfX)/P.a), iMax=Math.ceil((X+halfX)/P.a);
+      const fade=0.85-0.5*(j/showRows);
+      mctx.fillStyle=`rgba(190,200,170,${fade.toFixed(3)})`;
+      for(let i=iMin;i<=iMax;i++){
+        const [px,py]=project(i*P.a,y);
+        mctx.beginPath(); mctx.arc(px,py,1.7,0,7); mctx.fill();
+      }
+    }
+    // road + car
+    mctx.strokeStyle='rgba(90,80,70,.7)'; mctx.lineWidth=1;
+    mctx.beginPath(); mctx.moveTo(0,roadY); mctx.lineTo(w,roadY); mctx.stroke();
+    mctx.fillStyle=P.playing?'#e6b862':'#8a723e';
+    mctx.beginPath(); mctx.moveTo(cx,roadY-9); mctx.lineTo(cx-6,roadY+4);
+    mctx.lineTo(cx+6,roadY+4); mctx.closePath(); mctx.fill();
+  }
+
+  // ---- loop ----
+  let last=performance.now();
+  function frame(t){
+    const dt=Math.min(0.05,(t-last)/1000); last=t;
+    if(P.playing) X+=P.v*dt;
+    renderWindow();
+    renderMap();
+    requestAnimationFrame(frame);
+  }
+
+  // ---- controls ----
+  function bind(id,key,fn,out,fmt){
+    const el=document.getElementById(id), o=out?document.getElementById(out):null;
+    const apply=()=>{P[key]=fn(parseFloat(el.value)); if(o)o.textContent=fmt(parseFloat(el.value));};
+    el.addEventListener('input',apply); apply();
+  }
+  bind('v','v',x=>x,'vv',x=>Math.round(x*3.6));
+  bind('a','a',x=>x,'av',x=>x.toFixed(1));
+  bind('b','b',x=>x,'bv',x=>x.toFixed(1));
+  bind('r','rho',x=>x/200,'rv',x=>x);       // slider = diameter in cm
+  bind('n','N',x=>x|0,'nv',x=>x|0);
+  bind('f','fov',x=>x*Math.PI/180,'fv',x=>x|0);
+
+  const playBtn=document.getElementById('play');
+  function setPlay(v){P.playing=v; playBtn.textContent=v?'Pause':'Play';}
+  playBtn.addEventListener('click',()=>setPlay(!P.playing));
+  document.getElementById('reset').addEventListener('click',()=>{X=0;});
+  window.addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault(); setPlay(!P.playing);} });
+
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) setPlay(false);
+
+  window.addEventListener('resize',()=>{resize();});
+  resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
