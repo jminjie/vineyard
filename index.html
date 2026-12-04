@@ -16,7 +16,6 @@
 
 <p>
 <button id="play">Pause</button>
-<button id="reset">Reset</button>
 &nbsp;(spacebar pauses too)
 </p>
 <p>
@@ -136,7 +135,7 @@
   let last=performance.now();
   function frame(now){
     const dt=Math.min(0.05,(now-last)/1000); last=now;
-    if(playing && !sliderDown) X+=CRUISE*dt;
+    X=(playing && !sliderDown) ? X+CRUISE*dt : 0;   // paused -> crops back at start
     renderWindow(); renderMap();
     requestAnimationFrame(frame);
   }
@@ -160,7 +159,6 @@
   const playBtn=document.getElementById('play');
   const setPlaying=p=>{ playing=p; playBtn.textContent=p?'Pause':'Play'; };
   playBtn.onclick=()=>setPlaying(!playing);
-  document.getElementById('reset').onclick=()=>{ X=0; };
   addEventListener('keydown',e=>{ if(e.code==='Space'){ e.preventDefault(); setPlaying(!playing); } });
   if(matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
 
