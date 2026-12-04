@@ -6,7 +6,6 @@
 <style>
   body { margin: 16px; max-width: 860px; }
   canvas { display: block; border: 1px solid gray; margin: 4px 0 12px; }
-  h2 { margin-top: 24px; }
   label { line-height: 2; }
 </style>
 </head>
@@ -22,7 +21,6 @@
 </p>
 <p>
 <label>Spacing along row: <input id="a" type="range" min="1.0" max="4.0" step="0.01" value="3.0"> <span id="av">3.0</span> m</label><br>
-<label>Spacing between rows: <input id="b" type="range" min="1.5" max="5.0" step="0.01" value="4.0"> <span id="bv">4.0</span> m</label><br>
 <label>Crop width: <input id="r" type="range" min="4" max="80" step="1" value="24"> <span id="rv">24</span> cm</label>
 </p>
 <canvas id="map" width="520" height="240"></canvas>
@@ -31,182 +29,144 @@
 (function(){
   "use strict";
   const win=document.getElementById('win'), wctx=win.getContext('2d');
-  const buf=document.createElement('canvas'); const bctx=buf.getContext('2d');
   const map=document.getElementById('map'), mctx=map.getContext('2d');
 
-  const CRUISE=50/3.6, CRAWL=10/3.6;      // m/s: fixed touring speed / slider-drag speed
-  const P={v:CRUISE,a:2.0,b:3.0,rho:0.12,N:40,fov:100*Math.PI/180,
-           camH:1.3,vineH:2.2,haze:42,playing:true};
-  let X=0;
+  // fixed field + camera
+  const N=40, FOV=100*Math.PI/180, CAM_H=1.3, ROW_H=2.2, HAZE=42;
+  const CRUISE=50/3.6;                        // m/s: touring speed
 
-  // ---- colour helpers ----
-  const VINE=[35,42,28], HAZE=[244,207,139];
-  const mix=(c1,c2,t)=>[c1[0]+(c2[0]-c1[0])*t,c1[1]+(c2[1]-c1[1])*t,c1[2]+(c2[2]-c1[2])*t];
-  const rgb=c=>`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
+  const B=4.0;                                // spacing between rows (m)
+  // mutable state: spacing along row, half crop width (m)
+  let A=3.0, RHO=24/200;
+  let X=0, playing=true, sliderDown=false;
 
-  // ---- sizing (CSS-pixel backing store) ----
+  const lerp=(a,b,t)=>a+(b-a)*t|0;
+
   function fit(cv,ratio){
-    const w=Math.round(cv.parentElement.getBoundingClientRect().width);
-    cv.width=Math.max(200,w); cv.height=Math.round(cv.width*ratio);
+    const w=Math.max(200,Math.round(cv.parentElement.getBoundingClientRect().width));
+    cv.width=w; cv.height=Math.round(w*ratio);
     cv.style.width='100%'; cv.style.height='auto';
   }
-  function resize(){
-    fit(win,360/880); buf.width=win.width; buf.height=win.height;
-    fit(map,240/520);
+  const resize=()=>{ fit(win,360/880); fit(map,240/520); };
+
+  // nearest crop row (1..N) the ray at angle th pierces, or 0 if the lane is clear
+  function firstHit(th){
+    const ct=Math.cos(th), tt=Math.tan(th);
+    for(let j=1;j<=N;j++){
+      const xr=X+j*B*tt;
+      if(Math.abs((xr-Math.round(xr/A)*A)*ct)<RHO) return j;
+    }
+    return 0;
   }
 
-  // ---- first-person window (the hero) ----
-  function drawHills(w,h,hz){
-    bctx.fillStyle='rgba(30,52,58,0.9)';
-    bctx.beginPath(); bctx.moveTo(0,hz);
-    for(let x=0;x<=w;x+=6){
-      const y=hz-(9+7*Math.sin(x*0.008)+4*Math.sin(x*0.021+1.3));
-      bctx.lineTo(x,y);
-    }
-    bctx.lineTo(w,hz); bctx.closePath(); bctx.fill();
+  // ---- side view ----
+  function drawHills(w,hz){
+    wctx.fillStyle='rgba(30,52,58,0.9)';
+    wctx.beginPath(); wctx.moveTo(0,hz);
+    for(let x=0;x<=w;x+=6) wctx.lineTo(x,hz-(9+7*Math.sin(x*0.008)+4*Math.sin(x*0.021+1.3)));
+    wctx.lineTo(w,hz); wctx.closePath(); wctx.fill();
   }
   function renderWindow(){
-    const w=buf.width,h=buf.height, hz=h*0.5;
-    const foc=(w/2)/Math.tan(P.fov/2);
-    const g=bctx.createLinearGradient(0,0,0,h);
+    const w=win.width, h=win.height, hz=h/2, foc=(w/2)/Math.tan(FOV/2);
+    const g=wctx.createLinearGradient(0,0,0,h);
     g.addColorStop(0,'#1b2740'); g.addColorStop(0.40,'#4c5772');
-    g.addColorStop(0.5,'#f4cf8b'); g.addColorStop(0.5001,'#8f7448');
-    g.addColorStop(1,'#241a10');
-    bctx.fillStyle=g; bctx.fillRect(0,0,w,h);
-    drawHills(w,h,hz);
-
-    const c0=Math.floor(w*0.45), c1=Math.ceil(w*0.55);
-    let cTot=0,cOpen=0;
-
+    g.addColorStop(0.5,'#f4cf8b'); g.addColorStop(0.5001,'#8f7448'); g.addColorStop(1,'#241a10');
+    wctx.fillStyle=g; wctx.fillRect(0,0,w,h);
+    drawHills(w,hz);
     for(let c=0;c<w;c++){
-      const frac=c/(w-1), th=(frac-0.5)*P.fov, ct=Math.cos(th), tt=Math.tan(th);
-      let hit=-1;
-      for(let j=1;j<=P.N;j++){
-        const y=j*P.b, xr=X+y*tt, i=Math.round(xr/P.a);
-        if(Math.abs((xr-i*P.a)*ct)<P.rho){hit=j;break;}
-      }
-      const central=(c>=c0&&c<=c1); if(central){cTot++; if(hit<0)cOpen++;}
-      if(hit<0) continue; // open corridor -> sky shows through
-      const d=hit*P.b/ct;
-      const top=hz-foc*(P.vineH-P.camH)/d;
-      const base=hz+foc*P.camH/d;
-      const hazeAmt=1-Math.exp(-d/P.haze);
-      bctx.fillStyle=rgb(mix(VINE,HAZE,hazeAmt));
-      bctx.fillRect(c,top,1,base-top);
+      const th=(c/(w-1)-0.5)*FOV, hit=firstHit(th);
+      if(!hit) continue;                        // clear lane -> sky shows through
+      const d=hit*B/Math.cos(th), t=1-Math.exp(-d/HAZE);
+      const top=hz-foc*(ROW_H-CAM_H)/d, base=hz+foc*CAM_H/d;
+      wctx.fillStyle=`rgb(${lerp(35,244,t)},${lerp(42,207,t)},${lerp(28,139,t)})`;
+      wctx.fillRect(c,top,1,base-top);
     }
-    wctx.drawImage(buf,0,0);
-    return cTot?cOpen/cTot:0;
   }
 
-  // ---- top-down alley map ----
+  // ---- above view ----
+  function drawCar(x,y){
+    const L=22, W=11;
+    mctx.save(); mctx.translate(x,y);
+    mctx.fillStyle='#17121a';                   // wheels
+    for(const wx of [-L/2+3.5,L/2-6.5]) for(const wy of [-W/2-2,W/2-2]){
+      mctx.beginPath(); mctx.roundRect(wx,wy,5,4,1.4); mctx.fill();
+    }
+    mctx.fillStyle=playing?'#e6b862':'#8a723e'; // body
+    mctx.beginPath(); mctx.roundRect(-L/2,-W/2,L,W,3.5); mctx.fill();
+    mctx.fillStyle='rgba(23,18,26,0.55)';       // cabin
+    mctx.beginPath(); mctx.roundRect(-L/2+4.5,-W/2+2,L*0.4,W-4,2); mctx.fill();
+    mctx.fillStyle='#f4cf8b';                   // headlights
+    mctx.beginPath(); mctx.arc(L/2-1.6,-W/2+2.6,1.2,0,7); mctx.fill();
+    mctx.beginPath(); mctx.arc(L/2-1.6,W/2-2.6,1.2,0,7); mctx.fill();
+    mctx.restore();
+  }
   function renderMap(){
-    const w=map.width,h=map.height;
-    mctx.fillStyle='#ffffff'; mctx.fillRect(0,0,w,h);   // white backing
-    const viewDepth=50;                   // metres of field shown ahead (fixed)
-    const s=(h-14)/viewDepth;             // px per metre -- constant, so a and b
-                                          // each read the way you'd expect
-    const depth=Math.min(viewDepth,P.N*P.b);
-    const showRows=Math.min(P.N,Math.ceil(viewDepth/P.b));
-    const cx=w/2, roadY=h-8;
+    const w=map.width, h=map.height, cx=w/2, roadY=h-8;
+    const viewDepth=50, s=(h-14)/viewDepth;     // px per metre -- constant scale
+    const depth=Math.min(viewDepth,N*B), rows=Math.min(N,Math.ceil(viewDepth/B));
     const project=(x,y)=>[cx+(x-X)*s, roadY-y*s];
 
-    // open sightlines (sample the field of view)
+    mctx.fillStyle='#fff'; mctx.fillRect(0,0,w,h);
     mctx.lineWidth=1;
+
+    mctx.strokeStyle='rgba(30,90,220,0.22)';    // clear sightlines
     for(let k=0;k<=160;k++){
-      const th=(k/160-0.5)*P.fov, ct=Math.cos(th), tt=Math.tan(th);
-      let open=true;
-      for(let j=1;j<=P.N;j++){
-        const y=j*P.b, xr=X+y*tt, i=Math.round(xr/P.a);
-        if(Math.abs((xr-i*P.a)*ct)<P.rho){open=false;break;}
-      }
-      if(!open) continue;
-      const [ex,ey]=project(X+depth*tt, depth);
-      mctx.strokeStyle='rgba(30,90,220,0.22)';
+      const th=(k/160-0.5)*FOV;
+      if(firstHit(th)) continue;
+      const [ex,ey]=project(X+depth*Math.tan(th),depth);
       mctx.beginPath(); mctx.moveTo(cx,roadY); mctx.lineTo(ex,ey); mctx.stroke();
     }
 
-    // vines
-    const halfX=(w/2)/s;
-    for(let j=1;j<=showRows;j++){
-      const y=j*P.b;
-      const iMin=Math.floor((X-halfX)/P.a), iMax=Math.ceil((X+halfX)/P.a);
-      const fade=0.85-0.5*Math.min(1,y/viewDepth);
-      mctx.fillStyle=`rgba(0,0,0,${fade.toFixed(3)})`;
-      for(let i=iMin;i<=iMax;i++){
-        const [px,py]=project(i*P.a,y);
-        mctx.beginPath(); mctx.arc(px,py,1.7,0,7); mctx.fill();
+    const halfX=(w/2)/s;                         // crop plants
+    for(let j=1;j<=rows;j++){
+      const y=j*B, i0=Math.floor((X-halfX)/A), i1=Math.ceil((X+halfX)/A);
+      mctx.fillStyle=`rgba(0,0,0,${(0.85-0.5*Math.min(1,y/viewDepth)).toFixed(3)})`;
+      for(let i=i0;i<=i1;i++){
+        const [sx,sy]=project(i*A,y);
+        mctx.beginPath(); mctx.arc(sx,sy,1.7,0,7); mctx.fill();
       }
     }
-    // road + car
-    mctx.strokeStyle='rgba(0,0,0,0.3)'; mctx.lineWidth=1;
+
+    mctx.strokeStyle='rgba(0,0,0,0.3)';          // road + car
     mctx.beginPath(); mctx.moveTo(0,roadY); mctx.lineTo(w,roadY); mctx.stroke();
     drawCar(cx,roadY);
   }
 
-  // little top-down car, nose pointing the way we drive (+x, to the right)
-  function drawCar(x,y){
-    const L=22,Wd=11, body=P.playing?'#e6b862':'#8a723e';
-    mctx.save(); mctx.translate(x,y);
-    // wheels
-    mctx.fillStyle='#17121a';
-    for(const wx of [-L/2+3.5, L/2-6.5]) for(const wy of [-Wd/2-2, Wd/2-2]){
-      mctx.beginPath(); mctx.roundRect(wx,wy,5,4,1.4); mctx.fill();
-    }
-    // body
-    mctx.fillStyle=body;
-    mctx.beginPath(); mctx.roundRect(-L/2,-Wd/2,L,Wd,3.5); mctx.fill();
-    // cabin / windows
-    mctx.fillStyle='rgba(23,18,26,0.55)';
-    mctx.beginPath(); mctx.roundRect(-L/2+4.5,-Wd/2+2,L*0.4,Wd-4,2); mctx.fill();
-    // headlights at the nose
-    mctx.fillStyle='#f4cf8b';
-    mctx.beginPath(); mctx.arc(L/2-1.6,-Wd/2+2.6,1.2,0,7); mctx.fill();
-    mctx.beginPath(); mctx.arc(L/2-1.6, Wd/2-2.6,1.2,0,7); mctx.fill();
-    mctx.restore();
-  }
-
   // ---- loop ----
   let last=performance.now();
-  function frame(t){
-    const dt=Math.min(0.05,(t-last)/1000); last=t;
-    if(P.playing) X+=P.v*dt;
-    renderWindow();
-    renderMap();
+  function frame(now){
+    const dt=Math.min(0.05,(now-last)/1000); last=now;
+    if(playing && !sliderDown) X+=CRUISE*dt;
+    renderWindow(); renderMap();
     requestAnimationFrame(frame);
   }
 
   // ---- controls ----
-  function bind(id,key,fn,out,fmt){
-    const el=document.getElementById(id), o=out?document.getElementById(out):null;
-    const apply=()=>{P[key]=fn(parseFloat(el.value)); if(o)o.textContent=fmt(parseFloat(el.value));};
-    el.addEventListener('input',apply); apply();
+  for(const [id,set,fmt] of [
+    ['a', v=>A=v,       v=>v.toFixed(1)],
+    ['r', v=>RHO=v/200, v=>v],
+  ]){
+    const el=document.getElementById(id), out=document.getElementById(id+'v');
+    const upd=()=>{ set(+el.value); out.textContent=fmt(+el.value); };
+    el.addEventListener('input',upd); upd();
   }
-  bind('a','a',x=>x,'av',x=>x.toFixed(1));
-  bind('b','b',x=>x,'bv',x=>x.toFixed(1));
-  bind('r','rho',x=>x/200,'rv',x=>x);       // slider = diameter in cm
 
-  // crawl the whole time a slider is held (or being key-nudged), then ease back
-  let cruiseTimer=0, held=false;
-  const toCrawl=()=>{P.v=CRAWL; clearTimeout(cruiseTimer);};
-  const easeBack=()=>{clearTimeout(cruiseTimer); cruiseTimer=setTimeout(()=>{P.v=CRUISE;},300);};
-  document.querySelectorAll('input[type=range]').forEach(el=>{
-    el.addEventListener('pointerdown',()=>{held=true; toCrawl();});
-    el.addEventListener('input',()=>{toCrawl(); if(!held) easeBack();});
-  });
-  const release=()=>{if(held){held=false; easeBack();}};
-  window.addEventListener('pointerup',release);
-  window.addEventListener('pointercancel',release);
+  // pause while a slider is held; resume on release
+  addEventListener('pointerdown',e=>{ if(e.target.type==='range') sliderDown=true; });
+  const endDrag=()=>{ sliderDown=false; };
+  addEventListener('pointerup',endDrag);
+  addEventListener('pointercancel',endDrag);
 
   const playBtn=document.getElementById('play');
-  function setPlay(v){P.playing=v; playBtn.textContent=v?'Pause':'Play';}
-  playBtn.addEventListener('click',()=>setPlay(!P.playing));
-  document.getElementById('reset').addEventListener('click',()=>{X=0;});
-  window.addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault(); setPlay(!P.playing);} });
+  const setPlaying=p=>{ playing=p; playBtn.textContent=p?'Pause':'Play'; };
+  playBtn.onclick=()=>setPlaying(!playing);
+  document.getElementById('reset').onclick=()=>{ X=0; };
+  addEventListener('keydown',e=>{ if(e.code==='Space'){ e.preventDefault(); setPlaying(!playing); } });
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(false);
 
-  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches) setPlay(false);
-
-  window.addEventListener('resize',()=>{resize();});
-  resize(); requestAnimationFrame(frame);
+  addEventListener('resize',resize);
+  resize();
+  requestAnimationFrame(frame);
 })();
 </script>
 </body>
